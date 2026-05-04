@@ -1,0 +1,200 @@
+---
+title: "MovieLens Report"
+author: "Robert Tate"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+
+
+```
+
+## Introduction and Overview
+
+The goal of the MovieLens project is to utilize a large dataset of movie ratings along with other parameters to create a model that predicts ratings for movie reviews.  The model is to be tested against a ‘holdout’ test dataset of known ratings to measure accuracy.  The dataset was derived from the MovieLens 10M dataset available at https://grouplens.org/datasets/movielens/10m/.  The R Script provided by the EdX Data Science: Capstone class downloaded and split the file into two datasets.  One, to be used for developing the model, contains 9,000,055 reviews and the second, to be used to test the final model contains 999,999 reviews.
+
+Both datasets were provided with the following fields:  
+userId: a random ID number assigned to each reviewer  
+movieId: a unique ID assigned to each movie  
+rating: the user’s rating for the movie, ratings are on a scale from 0.5 to 5 in half point increments  
+timestamp: the date/time the review was entered  
+title: the movie title and the release year  
+genres: one or more genre tags for the movie
+
+The project builds on a model described in "Introduction to Data Science" by Rafael A. Irizarry that predicts user ratings with a smaller subset of the MovieLens data.  In that model, predictions are made using the formula:
+
+```{r Image 1, out.width='100%', fig.align='left', echo=FALSE}
+knitr::include_graphics("Figs/Intro-model.jpeg")
+```
+
+The formula predicts ratings by starting with the average rating of all movies, then adjusting that estimate based on information from other reviews of the same movie and from other reviews entered by the same user.
+
+The text also illustrated regularization by the addition of a least squares penalty to the model.  The penalty, represented by lambda, is a factor added to the denominator when calculating the mean.  The additional term reduces the impact of the result when a calculation is based on a small number of observations and it becomes increasingly less relevant when the number of observations grows larger.  Regularization reduces the negative impact of predictions based on very little data, that carry a high degree of uncertaintly.  For example, if the lambda for the movie bias is 50, the calculated bias would be multiplied by [the number of reviews] / [the number of reviews + 50].  If a movie bias is calculated based on only 10 reviews, it will be multiplied by 10/(10 + 50), which will significantly reduce its impact on the prediction.
+
+Finally, the text defined the loss function that is to be used to determine the accuracy of the predictions. The residual mean squared error (RMSE) is defined as:
+```{r Image 2 1, out.width='30%', fig.align='left', echo=FALSE}
+knitr::include_graphics("Figs/RMSE.jpeg")
+```
+The RMSE is the square root of the sum of the differences between predicted and actual ratings squared.  Effectively, it is the average difference between the model’s predictions and the actual ratings.
+
+The project includes an analysis of the edx dataset, looking for additional characteristics of the data that can be used to improve the model, development and testing of potential models using training and testing partitions of the data, then testing of the final model against the final holdout test set.
+
+## Data Analysis Methods
+
+The larger dataset, called “edx”, was transformed and analyzed to identify characteristics of the data that could be used to predict ratings.
+
+First, the several changes were made to enable analysis and model development.  
+    • The year was extracted from the title field and placed in a new field called ‘Yr’.  
+    • The number of genres in the ‘genres’ field was counted and the count was placed in a new field called ‘GenreCount’.  
+    • The timestamp field was converted from a Unix format to a standard date/time format and re-named ‘DateEntered’.  
+    • The year from the new ‘DateEntered’ field was placed in a new field called ‘YearEntered’.  
+    • The age of the film at the time of review, in years, was calculated using the ‘YearEntered’ and ‘Yr’ fields, and the result was placed in a new field called ‘AgeAtReview’.  
+
+After transformation, the edx dataset contained the following fields:  
+userId: a random ID number assigned to each reviewer  
+DateEntered: the date/time the review was completed, in the format YYYY-MM-DD HH:MM:SS  
+YearEntered: the year the review was completed, in the format YYYY  
+AgeAtReview: an integer value representing the age, in years, of the movie when reviewed  
+movieId: a unique ID assigned to each movie 
+title: the movie title  
+Yr: the year the movie was released in the format YYYY, extracted from the original title field  
+genres: one or more genre tags for the movie  
+GenreCount: an integer representing the number of different genres in the genres field  
+rating: the user’s rating for the movie, ratings are on a scale from 0.5 to 5 in half point increments  
+
+The transformed dataset was checked for missing data (NAs), and none were found.  In a few cases, the year the review was entered was earlier than the year the movie was released, resulting in a negative ‘AgeAtReview’ value.  Those negative values were replaced with 0.
+\newpage
+Some descriptive characteristics of the dataset were calculated.
+ 
+```{r Summary 1, echo=FALSE, results = 'asis'}
+library(knitr)
+load("rdas/edxSummary.rda")
+kable(edx_summary, caption = "edx Dataset Summary Information")
+```
+ 
+ 
+ 
+```{r Figure 1, out.width='75%', fig.align='center', echo=FALSE}
+knitr::include_graphics("Figs/Figure01.png")
+```
+\newpage
+A visual analysis of the data supports the movie and user effects illustrated in the model described in "Introduction to Data Science".  There are significant differences between movies’ average ratings and between the average ratings given by individual reviewers, supporting the continued use of a ‘movie bias’ and a ‘user bias’ in the prediction model.
+ 
+```{r Figure 2, out.width='75%', fig.align='center', echo=FALSE}
+knitr::include_graphics("Figs/Figure02.png")
+```
+ 
+```{r Figure 3, out.width='75%', fig.align='center', echo=FALSE}
+knitr::include_graphics("Figs/Figure03.png")
+```
+\newpage
+Exploration of the dataset through data visualization was used to identify additional characteristics or trends in the data that could be used to further refine a prediction model.
+
+
+There are differences in the median rating and in the distribution of ratings within genres.
+
+```{r Figure 4, out.width='75%', fig.align='center', echo=FALSE}
+knitr::include_graphics("Figs/Figure04.png")
+```
+ 
+The average rating for movies released in a given year has changed over time.  It has been on a downward trend since about 1960.
+
+```{r Figure 5, out.width='75%', fig.align='center', echo=FALSE}
+knitr::include_graphics("Figs/Figure05.png")
+```
+\newpage
+Movies that are older when reviewed tend to receive higher ratings, until about age 70, when the average rating begins to decrease with age.
+
+```{r Figure 6, out.width='75%', fig.align='center', echo=FALSE}
+knitr::include_graphics("Figs/Figure06.png")
+```
+ 
+Across all movies, the year the review was entered was examined for an overall trend, but none was identified.
+
+```{r Figure 7, out.width='75%', fig.align='center', echo=FALSE}
+knitr::include_graphics("Figs/Figure07.png")
+```
+\newpage
+However, the mean rating of individual movies appears to follow non-random trends over time.  Many popular movies with a large number of reviews showed a trend similar to the examples below.  In the examples, the mean rating decreased over time.  New movies released during the date range of the reviews in the dataset also can have a much higher mean in year zero, then the same trend of several years of ratings around a certain level followed by a trend of lower ratings.  These examples are consistent with a hypothesis that the first people to view a movie are very enthusiastic, followed people who are pretty interested in the movie over the next few years, then people who are more lukewarm about it. Whatever the reason, trends over time in individual movies’ ratings appear to have potential as a predictor.
+ 
+ 
+```{r Summary 2, echo=FALSE, results = 'asis'}
+library(knitr)
+load("rdas/SilenceLambs.rda")
+kable(ExampleMovie01, caption = "Ratings by Year Entered for 'Silence of the Lambs (1991)'")
+```
+ 
+```{r Summary 3, echo=FALSE, results = 'asis'}
+library(knitr)
+load("rdas/AmBeauty.rda")
+kable(ExampleMovie02, caption = "Ratings by Year Entered for 'American Beauty (1999)'")
+```
+\newpage
+There are differences in average ratings for movies with different numbers of reviews.  Movies with the lowest number of reviews, on average, have lower ratings.
+
+```{r Figure 8, out.width='75%', fig.align='center', echo=FALSE}
+knitr::include_graphics("Figs/Figure08.png")
+```
+
+
+After identifying characteristics of the dataset that could be exploited to improve predictions, the edx dataset was split into a model training set (80% of the data) and a testing set (20% of the data).  A series of calculations were created that could be mixed and matched in different models, to test their predictive potential.
+
+Calculation 1: Average rating  
+Two variations of average rating were created.  The first variation is simply the average across all reviews.  The second calculates averages within groups based on the number of ratings present.  The second calculation was developed to improve the model’s performance when predicting movies that have a smaller number of ratings in the dataset.  Regularization significantly reduces the ‘movie bias’ applied to those predictions, causing the prediction to be based largely on the calculated average.  The lower average calculated across movies with a small number of ratings should lead to a more accurate prediction than an average calculated across all movies.  The group with the lowest number of ratings (<100) was further divided into four ‘eras’, to take advantage of trends in average ratings for movies produced in different time periods.
+
+Calculation 2: Movie bias  
+The movie bias is the difference between the movie’s average rating and the average rating from Calculation 1.
+
+Calculation 3: Reviewer bias  
+The reviewer bias is the difference between the reviewer’s average rating given and the overall average rating for movies in the dataset.
+
+Calculation 4: Release year effect  
+The release year effect is the difference between the average rating of all movies released in the same calendar year and the overall average rating.
+
+Calculation 5: Reviewer genre preference  
+The genre preference is based on the difference between the reviewer’s average rating for movies that are tagged with the same genre and the reviewer’s overall average rating given.  Many movies are tagged with multiple genres.  In those cases, the effect is applied proportionally.  For example, if a reviewer has a +0.3 bias for the Action genre and a -0.1 bias for the Crime genre, the prediction for a movie tagged with those two genres would be adjusted by (0.3 * 50%) + (- 0.1 * 50%) = 0.1.
+
+Calculation 6: Age at review/year reviewed effect  
+For each movie, reviews are grouped by the year the review was entered and an adjustment is calculated based on that year.  For example, if a movie’s overall average rating is 3.5 but the average rating for that movie in 1999 was 3.6, a +0.1 adjustment is added to the prediction for a rating of that movie entered in 1999.
+
+Regularization was applied to the movie bias, reviewer bias and reviewer genre preference, in order to reduce negative impact of values calculated with a small amount of data that don’t actually have predictive value.  Additionally, a minimum total reviews and a minimum number of reviews in a particular year restriction was applied to the age at review/year reviewed effect.  Finally, it was determined that the age at review/year reviewed effect was optimized when applied only to movies produced after 1936.  Through testing, the term (lambda) that optimizes each calculation was determined.  The optimal lambda for the movie bias was determined to be 73, for theuser bias was 17.4, and for the reviewer genre preference, 3.6.  The age at review/year reviewed effect was optimized when limited to movies with at least 900 total reviews and only used in years with at least 65 reviews.
+
+## Model Development Results
+
+Models were tested using the movie bias (calculation 1) the reviewer bias (calculation 2) and each of the additional calculations above to determine which improved the model’s results.  The calculations that improved the results, calculations 5 and 6, were combined into a final model.  The final model produces movie predictions as follows:
+
+Average rating for movie group.  For this calculation, movies are grouped into 6 categories:  
+Training set review count < 100 and Year Released < 1930  
+Training set review count < 100 and Year Released from 1930 through 1960  
+Training set review count < 100 and Year Released from 1961 through 1980  
+Training set review count < 100 and Year Released > 1980  
+Training set review count > 99 and < 1000  
+Training set review count > 999  
+   +  
+Movie bias.  Movie bias is calculated against the movie group average.  
+   +  
+Reviewer genre preference bias  
+   +  
+Age at review/year reviewed effect for the movie
+
+The model includes the following optimization parameters:  
+lambda for movie bias: 73  
+lambda for reviewer bias: 17.4  
+lambda for reviewer genre preference bias: 3.6  
+Cut-off for year for age at review/year reviewed effect: 1936  
+Total review count cut-off for age at review/year reviewed effect: 999  
+Review in year count cut-off for age at review/year reviewed effect: 65 
+
+The model was developed and tested using 80% of the edx dataset for training and 20% for testing. After completion of the model, it was trained with the full edx dataset and tested against the final holdout test set.  The model achieved a RMSE of 0.8625701 in the final holdout test.
+
+## Conclusion
+
+The enhanced recommendation model made multiple improvements to the model presented in "Introduction to Data Science" and improved the RMSE from 0.905 to 0.8625701.  It performed the initial calculation of the mean differently, improving the results for movies with few reviews, it added a term to factor in reviewer genre preferences, and it factored in changes to movies’ average reviews over time.
+
+The genre information in the movieLens dataset seems to be the best area of focus for further improvement to the model.  The model currently treats all genre information equally, both when calculating an individual reviewer’s preferences and when applying preferences to a new movie review. Many movies are tagged with four, five or more genres, but it seems likely that a smaller number of those genres are the main factors in reviewer preferences.  It may be the case that for each movie and/or reviewer, only some of the genre tags are driving the preferences.  A machine learning model may be able to distinguish the genre information that is useful for predictions from genre information that only creates noise in the model.
+
+Assuming the purpose of a recommendation system is to suggest movies to users of a service, rather than to predict ratings entered in the past, the model would be limited in certain situations and some of the effects might produce better results if used differently.  The model relies heavily on a significant amount of data about both movies and reviewers.  In cases where the reviewer and/or the movie are new and the model doesn’t have any data, it basically predicts that everything is average, which isn’t very useful.  Additionally, when data about the reviewer is available, the model applies a reviewer bias, based on the individual’s past reviews.  In a situation where a recommendation system is attempting to identify the movie that the individual would most prefer, an understanding of reviewer bias is helpful, but it would be used differently.  In that case, a model could use the concept of reviewer bias to ‘normalize’ past reviews entered by other users.  For example, it could understand that one individual’s 3.0 rating is as good as a different person’s 3.5, and use that information to better rank movies.  Finally, the model uses information about the year a review was entered to adjust the predicted rating.  An understanding of the fact that ratings given to a particular movie change over time could be useful, but applying this concept to recommendations would require significant changes.  A better understanding of the reason for the differences over time would be helpful.  Either way, the model would have to predict when and if a movie is entering a new phase when ratings will be different from ratings in prior years.  If the phenomena is entirely about selection (who chooses to watch certain movies when), then the effect might not be useful for recommending movies at all.
+
+The exercise demonstrates how a useful prediction model can be created and refined, if sufficient data is available, even when the data points are limited.  With additional data, like user demographics, and with more powerful machine learning tools, it seems likely that a significantly more accurate recommendation model could be developed.
